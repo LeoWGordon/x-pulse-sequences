@@ -13,13 +13,13 @@ the most notable inter-pulse gap, and a decaying-oscillation
 
 Callable API:
     from pp_tikz import visualize_tikz
-    result = visualize_tikz("sequences/diffusion/LWG_PGSTE_H.py",
+    result = visualize_tikz("sequences/diffusion/LWG_PFGSTE_H.py",
                              overrides={"DELTA": 20000})
     # result = {'tex': str, 'output_path': ...}
 
 CLI:
-    python3 tools/pp_tikz.py sequences/diffusion/LWG_PGSTE_H.py
-    python3 tools/pp_tikz.py sequences/diffusion/LWG_PGSTE_H.py -o out.tex
+    python3 tools/pp_tikz.py sequences/diffusion/LWG_PFGSTE_H.py
+    python3 tools/pp_tikz.py sequences/diffusion/LWG_PFGSTE_H.py -o out.tex
 
 Output is a standalone document (\\documentclass[margin=4pt]{standalone})
 using the same tikz libraries as the reference file -- compile directly

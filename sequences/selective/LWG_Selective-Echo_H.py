@@ -13,7 +13,7 @@
 # Created:     04/08/2026
 # Revised:     07/08/2026
 # Copyright:   (c) Oxford Instruments Magnetic Resonance, 2013-
-# Version:     3.1
+# Version:     3.2
 #
 # Design notes:
 #  - This is the RF-only "core" of LWG_1D-Image-Echo-Selective_H.py with
@@ -156,6 +156,18 @@ def check_range(pvalue, **kwargs):
 
 RD = check_range
 RFA = check_range
+
+def report_probe(P, comms):
+    """Log the Probe setting next to the run. This sequence has no
+    gradients, so nothing depends on it; warns if the value is not one of
+    ProbeList's options (e.g. typed by hand on an older parameter set)."""
+    options = [s.strip() for s in str(P.ProbeList).split(',') if s.strip()]
+    probe = str(P.Probe).strip()
+    comms.log("Probe: {0} (recorded only -- no gradients in this sequence).".format(probe))
+    if probe not in options:
+        comms.log("WARNING: Probe='{0}' is not one of ProbeList ({1}) -- "
+                  "check the probe setting.".format(probe, ", ".join(options)))
+
 
 def time_calculation(P):
     FilterFile = ChooseFilter(P.Filter)
@@ -706,6 +718,12 @@ class Parameters:
 
     # Hardware and other standard delays
     Dead1 = Parameter("Dead1", 100.0, ParameterTypes.Double, "H/F Probe Ringdown Time [&#956;s]")
+    # Probe fitted to the magnet -- set by hand, there is no auto-detection.
+    # Same Probe/ProbeList dropdown pairing as the gradient sequences (e.g.
+    # LWG_PFGSTE_H.py). No gradients here, so it only records the probe in
+    # the .par/JCAMP and the log (report_probe()).
+    Probe = Parameter("Probe", "HFX", ParameterTypes.String, "Probe fitted to magnet [HFX(default)/Low Gamma] -- record only")
+    ProbeList = Parameter("ProbeList", "HFX,Low Gamma", ParameterTypes.String, "Probe Options")
     TXEnableTime = Parameter("TXEnable", 20.0, ParameterTypes.Double, "TX Enable Time [&#956;s]")
     RecycleDelay = Parameter("RD", 500000, ParameterTypes.Int32, "Relaxation Delay [s]",
                               RD, min=100000, max=2000000000)
@@ -798,6 +816,7 @@ def run(comms):
         return jc_data
 
     comms.log("Sequence Time: {0}".format(time_calculation(Parameters)))
+    report_probe(P, comms)
     seqAcqu = CallBack1D(Parameters, comms, ReceiverFilter, jcamp_meta())
 
     def RecvCallback(acqData, scan):
@@ -965,5 +984,13 @@ def run(comms):
 #    Receiver1FilterFlush's 200us + Dead1 + 2*TXEnableTime + the
 #    acquisition window), verified against a hand-traced calculation via
 #    the mock harness.
+# 7. Claude - 03/12/26 - PROBE DROPDOWN. Added Probe/ProbeList
+#    ("HFX,Low Gamma"), the same dropdown pairing the gradient sequences
+#    use (e.g. LWG_PFGSTE_H.py), so every LWG sequence records which probe
+#    was fitted. No gradients here, so it only goes into the .par/JCAMP and
+#    the log: report_probe() logs it after the sequence time and warns if
+#    the value is not one of ProbeList's options. Not added to
+#    sequence_basic(), as in LWG_PFGSTE_H.py. No change to timing or
+#    hardware calls.
 #
 # -----------------------------------------------------------------------------

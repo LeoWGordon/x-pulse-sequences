@@ -11,9 +11,8 @@
 #              scans/experiments -- exactly the "diffprof.lwg-style single-
 #              echo TAU array" pattern already used elsewhere in this repo
 #              (see LWG_1D-Image-Echo-GradAfterRefocus_H.py's design notes).
-#              Echo intensity vs. TE = 2*TAU (approximately -- see
-#              time_calculation()/comms.log for the exact predicted value)
-#              gives a T2 decay curve via a mono-exponential fit. Compare
+#              Echo intensity vs. TE = 2*TAU (exact since the 03/12/2026
+#              timing fix, see changelog) gives a T2 decay curve via a mono-exponential fit. Compare
 #              against LWG_CPMG_X.py (same channel, same phase-cycle/pulse
 #              helpers) -- see "HAHN ECHO vs. CPMG" below for why the two
 #              give genuinely different measurements, not just two ways to
@@ -23,7 +22,7 @@
 #
 # Created:     17/08/2026
 # Copyright:   (c) Oxford Instruments Magnetic Resonance, 2013-
-# Version:     1.0 (draft) -- NOT YET RUN ON HARDWARE. Per this repo's
+# Version:     1.3 (draft) -- NOT YET RUN ON HARDWARE. Per this repo's
 #              README: no AI-assisted sequence is used for real data
 #              collection until a named person has reviewed and validated it
 #              on the instrument.
@@ -31,15 +30,20 @@
 #
 # X-CHANNEL CALIBRATION -- IMPORTANT: this is a mechanical H->X port (all
 # Channel1/Transmit1/Receiver1/TX0 -> Channel2/Transmit2/Receiver2/TX1, per
-# the vendor's own H/X sequence pairs, e.g. PGSE_H.py vs PGSE_X.py). SF now
+# the vendor's own H/X sequence pairs, e.g. PGSE_H.py vs PGSE_X.py). SFX now
 # defaults to 15.01 MHz as a placeholder -- P90/P180/TXAmplitude(RFA0)/
 # ReceiverAttenuation(RA) below are still the 1H-calibrated values from
 # LWG_Hahn-Echo_H.py and are almost certainly WRONG for whatever nucleus you
-# actually put on the X channel. Recalibrate SF, P90, P180, RFA0, and RA for
+# actually put on the X channel. Recalibrate SFX, P90, P180, RFA0, and RA for
 # your target nucleus (e.g. via a simple pulse-acquire nutation curve) before
 # running this on a sample.
 #
 # Design notes:
+#  - TIMING (fixed 03/12/2026): the 180 centre sits exactly TAU after the
+#    90 centre and the acquired echo top at exactly 2*TAU,
+#    instruction-for-instruction as the vendor CPMG_H.py at NECH=1 -- so
+#    fit echo intensity against t = 2*TAU. The receiver opens AT the echo
+#    top (no Dead1 wait), also as the vendor.
 #  - This is the SIMPLEST possible echo: one hard 90, one hard 180, one
 #    acquisition. No composite refocusing pulse, no gradients, no imaging.
 #    Deliberately built as a close sibling of LWG_CPMG_X.py -- both files
@@ -216,9 +220,12 @@ def estimate_rf_duty_cycle(P, rf_on_time, comms):
 
 
 def pulse(length, phase, txenabletime):
-    """Apply a hard pulse of given length and phase. Verbatim from the
-    vendor's CPMG_H.py -- see LWG_CPMG-Image-Echo_H.py's design notes."""
-    Channel2SetBasePhase(1, phase)
+    """Apply a hard pulse of given length and phase -- the vendor's
+    CPMG_H.py pulse block exactly, INCLUDING its 10 us phase-set. The gap
+    formulas subtract 12 us = BlankingOff(1) + SetBasePhase(10) +
+    BlankingOn(1); with the 1 us phase-set used up to v1.0/1.1 every
+    pulse fired 9 us early (echo spacing 2*TAU-9). Keep this at 10."""
+    Channel2SetBasePhase(10, phase)
     Transmit2BlankingOn(1)
     Delay(txenabletime)
     Transmit2(length)
@@ -231,6 +238,18 @@ def _first_gap(P):
     return P.Tau - P.TXEnableTime - ((P.P90+P.P180)/2.0) - 12.0
 
 
+def report_probe(P, comms):
+    """Log the Probe setting next to the run. This sequence has no
+    gradients, so nothing depends on it; warns if the value is not one of
+    ProbeList's options (e.g. typed by hand on an older parameter set)."""
+    options = [s.strip() for s in str(P.ProbeList).split(',') if s.strip()]
+    probe = str(P.Probe).strip()
+    comms.log("Probe: {0} (recorded only -- no gradients in this sequence).".format(probe))
+    if probe not in options:
+        comms.log("WARNING: Probe='{0}' is not one of ProbeList ({1}) -- "
+                  "check the probe setting.".format(probe, ", ".join(options)))
+
+
 def time_calculation(P):
     FilterFile = ChooseFilter(P.Filter)
     ReceiverFilter = Filter(FilterFile)
@@ -241,8 +260,8 @@ def time_calculation(P):
     # Exact term-by-term derivation of run()'s per-scan body. RD is split
     # across Delay(RD-9e4) + a trailing Delay(9e4), summing to exactly RD;
     # Receiver2FilterFlush(200,...) contributes a fixed 200us. Each pulse()
-    # call costs TXEnableTime+pulse_width+3 (three 1us duration-arg
-    # instructions: Channel2SetBasePhase(1,.)+Transmit2BlankingOn(1)+
+    # call costs TXEnableTime+pulse_width+12 (duration-arg
+    # instructions: Channel2SetBasePhase(10,.)+Transmit2BlankingOn(1)+
     # Transmit2BlankingOff(1)). The post-P1 gap (_first_gap) and the
     # post-refocus wait (Tau-P180/2-dead_time+group_delay-3, verbatim from
     # the vendor's CPMG_H.py) algebraically cancel TXEnableTime and P180
@@ -252,7 +271,7 @@ def time_calculation(P):
     # time_calculation() at NECH=1, which must (and does) give the
     # identical result, since this sequence IS that file's NECH=1 case.
     t_pulse_event = (2.0*P.Tau + P.TXEnableTime + P.P90/2.0
-                      + ReceiverFilter.group_delay + P.Dead1 + ReceiverTime - 7.0)
+                      + ReceiverFilter.group_delay + ReceiverTime + 11.0)
     t_scanTime = P.RecycleDelay + 200.0 + t_pulse_event
     t_acqTime = t_scanTime * (P.NumScans + P.DS)
     return t_acqTime
@@ -265,7 +284,7 @@ def sequence_description():
                 "separate scans to build a T2 decay curve (echo intensity "
                 "vs. TE=2*TAU). Compare against LWG_CPMG_X.py to check for "
                 "diffusion contamination at long TAU. X-CHANNEL: recalibrate "
-                "SF/P90/P180/RFA0/RA for your target nucleus first.")
+                "SFX/P90/P180/RFA0/RA for your target nucleus first.")
 
     return seq_desc
 
@@ -281,11 +300,11 @@ class Parameters:
     # Sequence name and basic parameter list for SpinFlow
     Sequence = Parameter("Sequence", "LWG_Hahn-Echo_X", ParameterTypes.String, "Sequence Name")
 
-    # General acquisition -- SF defaults to a PLACEHOLDER (15.01 MHz); see
+    # General acquisition -- SFX defaults to a PLACEHOLDER (15.01 MHz); see
     # X-CHANNEL CALIBRATION note at the top of this file.
-    FrequencyBase = Parameter("SF", 15.01, ParameterTypes.Double, "X Base Freq [MHz]")
-    FrequencyOffset = Parameter("O1", 0.0, ParameterTypes.Double, "X Freq Offset [Hz]")
-    TxPPM = Parameter("TxPPM", 0.0, ParameterTypes.Double, "X TX Freq Offset [ppm]")
+    FrequencyBaseX = Parameter("SFX", 15.01, ParameterTypes.Double, "X Base Freq [MHz]")
+    FrequencyOffsetX = Parameter("O1X", 0.0, ParameterTypes.Double, "X Freq Offset [Hz]")
+    TxPPMX = Parameter("TxPPMX", 0.0, ParameterTypes.Double, "X TX Freq Offset [ppm]")
 
     ReceiverPoints = Parameter("NP", 1024, ParameterTypes.Int32, "Acquisition Points")
     ReceiverAttenuation = Parameter("RA", 34, ParameterTypes.Int32, "RX Attenuation [0&#8230;77dB]")
@@ -297,7 +316,13 @@ class Parameters:
     DS = Parameter("DS", 8, ParameterTypes.Int32,"Dummy Scans")
 
     # Hardware and other standard delays
-    Dead1 = Parameter("Dead1", 100.0, ParameterTypes.Double, "X Probe Ringdown Time [&#956;s]")
+    Dead1 = Parameter("Dead1", 0.0, ParameterTypes.Double, "X Probe Ringdown Time [&#956;s] -- unused, acq starts at echo top")
+    # Probe fitted to the magnet -- set by hand, there is no auto-detection.
+    # Same Probe/ProbeList dropdown pairing as the gradient sequences (e.g.
+    # LWG_PFGSTE_H.py). No gradients here, so it only records the probe in
+    # the .par/JCAMP and the log (report_probe()).
+    Probe = Parameter("Probe", "HFX", ParameterTypes.String, "Probe fitted to magnet [HFX(default)/Low Gamma] -- record only")
+    ProbeList = Parameter("ProbeList", "HFX,Low Gamma", ParameterTypes.String, "Probe Options")
     TXEnableTime = Parameter("TXEnable", 20.0, ParameterTypes.Double, "TX Enable Time [&#956;s]")
     RecycleDelay = Parameter("RD", 2000000, ParameterTypes.Int32, "Relaxation Delay [s] -- SET >= 5x your sample's T1",
                               RD, min=100000, max=2000000000)
@@ -339,7 +364,7 @@ def run(comms):
     Phases = PhasesManager(P)
     Phases.Reset()
 
-    Frequency = P.FrequencyBase + (P.FrequencyOffset*1.0e-6) + (P.FrequencyBase*P.TxPPM*1.0e-6)
+    Frequency = P.FrequencyBaseX + (P.FrequencyOffsetX*1.0e-6) + (P.FrequencyBaseX*P.TxPPMX*1.0e-6)
     Channel2SetFrequency(10,Frequency)
     Channel2RestartSynth(10)
 
@@ -361,7 +386,7 @@ def run(comms):
             me_mod = 0
             jc_blp = 0
         jc_data = ["jc_sf={0}".format(Frequency),
-                "jc_sf_txppm={0}".format(Frequency+(P.FrequencyBase*P.TxPPM*1.0e-6)),
+                "jc_sf_txppm={0}".format(Frequency+(P.FrequencyBaseX*P.TxPPMX*1.0e-6)),
                 "ME_mod={0}".format(me_mod),
                 "jc_blp={0}".format(jc_blp),
                 "jc_ns=1",
@@ -370,8 +395,9 @@ def run(comms):
         return jc_data
 
     comms.log("Sequence Time: {0}".format(time_calculation(Parameters)))
-    comms.log("Hahn echo: TAU={0}us, approx TE=2*TAU={1}us ({2:.3f} ms) -- "
-              "real hardware overhead adds a small amount on top.".format(P.Tau, TE, TE/1000.0))
+    report_probe(P, comms)
+    comms.log("Hahn echo: TAU={0}us, TE=2*TAU={1}us ({2:.3f} ms) -- exact: "
+              "180 at TAU; receiver opens at the echo top.".format(P.Tau, TE, TE/1000.0))
     seqAcqu = CallBack1D(Parameters, comms, ReceiverFilter, jcamp_meta())
 
     def RecvCallback(acqData, scan):
@@ -429,7 +455,8 @@ def run(comms):
             # ACQU
             Channel2SetBasePhase(1,0)
             Receiver2Phase(1, ph["PHRX"])
-            Delay(P.Dead1)
+            # No Delay(P.Dead1): as in the vendor CPMG_H.py, the receiver
+            # opens at the echo top; TAU itself covers probe ring-down.
             Delay(ReceiverFilter.dead_time)
             Receiver2(ReceiverTime, points)
 
@@ -452,5 +479,36 @@ def run(comms):
 #    values and MUST be recalibrated for your target nucleus (see
 #    X-CHANNEL CALIBRATION note at the top of this file). Verified via the
 #    mock harness. DRAFT, not yet run on hardware.
+# 2. Claude - 03/12/26 - X-CHANNEL FREQUENCY SHORT CODES. SF/O1/TxPPM
+#    renamed to SFX/O1X/TxPPMX (attributes FrequencyBaseX/FrequencyOffsetX/
+#    TxPPMX), the spelling every vendor _X sequence uses (FID_X, CPMG_X,
+#    PGSE_X, PFGSTE_X, ...) and LWG_PFGSTE_X/LWG_DPFGSTE_X already use.
+#    SpinFlow fills these system parameters from the observe nucleus's own
+#    setup; SF/O1/TxPPM are the 1H channel's codes, so the X base frequency
+#    and calibrated X offset were never picked up automatically here. The
+#    frequency formula and all timing are unchanged. A .par saved under the
+#    old codes will not carry SF/O1 across -- check SFX/O1X on first load.
+# 3. Claude - 03/12/26 - TIMING FIX: pulse() now sets the phase in 10 us,
+#    as the vendor CPMG_H.py does. The gap formula copied from that file
+#    subtracts 12 us (BlankingOff 1 + SetBasePhase 10 + BlankingOn 1), but
+#    pulse() used a 1 us phase-set, so the 180 fired 9 us early: 90-180 was
+#    TAU-9 and the echo top sat 18 us before 2*TAU. A constant offset like
+#    that shifts the fitted amplitude of a TAU array, not T2. Also dropped
+#    the Delay(P.Dead1) before acquisition (the vendor never applies Dead1
+#    in CPMG_H.py; with Dead1=100 the receiver opened 100 us past the echo
+#    top). Dead1 stays as a Parameter (SpinFlow system value), default 0 as
+#    in the vendor file. time_calculation() re-derived (+9 us, no Dead1)
+#    and re-checked in the mock harness: 90-180 centres exactly TAU apart,
+#    echo top at 2*TAU, receiver opening at echo top + group_delay
+#    (identical to the vendor CPMG trace at NECH=1), estimate exact for
+#    TAU=150-2000 us.
+# 4. Claude - 03/12/26 - PROBE DROPDOWN. Added Probe/ProbeList
+#    ("HFX,Low Gamma"), the same dropdown pairing the gradient sequences
+#    use (e.g. LWG_PFGSTE_H.py), so every LWG sequence records which probe
+#    was fitted. No gradients here, so it only goes into the .par/JCAMP and
+#    the log: report_probe() logs it after the sequence time and warns if
+#    the value is not one of ProbeList's options. Not added to
+#    sequence_basic(), as in LWG_PFGSTE_H.py. No change to timing or
+#    hardware calls.
 #
 # -----------------------------------------------------------------------------

@@ -12,14 +12,14 @@ X, and one lane per gradient axis actually used).
 Callable API (for interactive use -- REPL, notebook, another script):
 
     from pp_visualizer import visualize
-    result = visualize("sequences/diffusion/LWG_PGSTE_H.py",
+    result = visualize("sequences/diffusion/LWG_PFGSTE_H.py",
                         overrides={"DELTA": 20000}, open_browser=True)
     # result = {'svg':..., 'html':..., 'events':[...], 'total_time_us':...,
     #           'sequence_name':..., 'output_path':...}
 
 CLI:
-    python3 tools/pp_visualizer.py sequences/diffusion/LWG_PGSTE_H.py
-    python3 tools/pp_visualizer.py sequences/diffusion/LWG_PGSTE_H.py -o out.html
+    python3 tools/pp_visualizer.py sequences/diffusion/LWG_PFGSTE_H.py
+    python3 tools/pp_visualizer.py sequences/diffusion/LWG_PFGSTE_H.py -o out.html
     python3 tools/pp_visualizer.py sequences/relaxation/LWG_CPMG_H.py --set EchoNumber=4 --open
 
 Only ONE scan's worth of timing is traced (NumScans/DS are forced to

@@ -37,6 +37,31 @@
   un-escaped `&` in Parameter strings, file saved with CRLF line endings.
 - Ran cleanly through the mock hardware harness at default Parameters.
 
+## Timing fix (03/12/2026)
+- `pulse()` now sets the phase in 10 us, as the vendor `CPMG_H.py` does.
+  Before this, it used 1 us while keeping the vendor gap formula, which
+  subtracts 12 us for a 10 + 1 + 1 us block, so the 180 fired 9 us early
+  and the echo top sat 18 us before 2*TAU. A constant offset like that
+  shifts the fitted amplitude of a TAU array, not T2.
+- The `Delay(P.Dead1)` before the receiver is gone; the vendor file has
+  none. With Dead1 = 100 the receiver had opened 100 us past the echo top.
+- Traced after the fix: 90-180 centres exactly TAU apart, echo top exactly
+  at 2*TAU (TAU 150, 500, 2000 us), receiver opening at echo top +
+  group_delay, the same as the vendor `CPMG_H.py` at NECH 1.
+- `time_calculation()` re-derived (+9 us, no Dead1); it now differs from
+  the trace by the same constant set-up block at every setting. The
+  cross-checks listed above, including the 32085564.64 us figure, were
+  made on the pre-fix formula.
+
+## Probe dropdown (03/12/2026)
+- Added `Probe`/`ProbeList` (`HFX,Low Gamma`), the same dropdown pairing
+  as the gradient sequences, so the .par records which probe was fitted.
+  Nothing uses it (no gradients); `report_probe()` logs it after the
+  sequence time and warns if the value is not one of `ProbeList`'s options.
+- Mock harness: traced events and total time identical to the pre-edit
+  file; the log line appears for HFX and Low Gamma, and the warning for
+  `Probe = LOWGAMMA`.
+
 ## Results / evidence
 - None yet -- draft, unrun on real hardware.
 

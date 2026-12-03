@@ -63,3 +63,10 @@
    increased by increasing `TAU` directly). Comparing the two T2(x) maps
    (this sequence vs. the diffusion-weighted array) is itself part of
    what still needs validating once real data exists from both.
+5. Known timing bug, left in place (03/12/2026): `pulse()` uses a 1 us
+   phase-set with the vendor gap formulas, which assume 10 us, so every
+   refocusing pulse fires 9 us early (the imaged echo is 72 us early at
+   NECH 8). Traced at the defaults, the gradient echo is also 1160 us after
+   the spin echo and 80% of the 1024-point window is off the read plateau.
+   This file was deliberately not changed; `LWG_CPMG-Image-Echo-Centred_H.py`
+   fixes all of it (see its note).

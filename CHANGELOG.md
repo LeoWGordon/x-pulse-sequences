@@ -6,6 +6,40 @@ All notable changes to this repo are recorded here. Format loosely follows
 ## [Unreleased]
 
 ### Added
+- `sequences/imaging/*-Centred*.py` (draft, six files): copies of
+  `LWG_1D-Image-Echo_H`/`_X`, `LWG_1D-Image-Echo-Selective_H`/`_X`,
+  `LWG_1D-Image-Echo-GradAfterRefocus_H` and `LWG_CPMG-Image-Echo_H` with
+  the read gradient and the acquisition window centred on the spin echo.
+  The originals are untouched. Traced at their defaults, the originals put
+  the gradient echo (k=0) 1.2-1.3 ms after the spin echo (8.8 ms in the
+  Selective files, whose gradient waits assume hard-pulse widths), open the
+  receiver 225-241 us after it, and sample ~80% of a 1024-point, 10 us-dwell
+  window off the 2.2 ms read plateau. In each copy, one `echo_layout()`
+  places the read plateau (now `2*D71 + D70`, so k=0 is at its centre) and
+  point NP/2 on the computed spin echo, and also feeds `time_calculation()`.
+  `Dead1` becomes a guard instead of a delay, and `check_echo_layout()`
+  names the cause when TAU is too short. Every run logs RECOMMENDED NP (the
+  largest even NP with NP x dwell <= read plateau) and warns with the count
+  of off-plateau points; NP defaults to 210, the recommended value at the
+  default D71/D70/Filter. The CPMG copy also carries the 10 us `pulse()`
+  fix below. The GradAfterRefocus and CPMG originals promise back-to-back,
+  low-diffusion lobes, but their dephase and read lobes are ~TAU apart, so
+  b at the echo grows with TAU (264 s/mm^2 at TAU 10 ms, G1 = FPZ = 1, HFX
+  z). Both copies put the dephase lobe straight against the read lobe (gap
+  `D73 + D75 + 2 us`): b = 30 s/mm^2, independent of TAU and NECH, so a TAU
+  array is no longer biased by imaging-gradient diffusion (~33 s^-1 extra
+  apparent R2 for free water at G1 = 1 in the GradAfterRefocus original).
+  Mock-harness traces: spin echo, k=0, point NP/2 and plateau centre
+  coincide to 0.01 us across NP, Filter, TAU, D71/D70, pulse-width and NECH
+  variations. The two Selective copies also time the spin echo from where
+  the shaped pulses act rather than from their envelope centres: each run
+  Bloch-simulates the 90 and 180 (E-BURP-2 acts +0.510*P90sh from its
+  centre, near its end) and places the 180 TAU after the 90 acts. At the
+  defaults the B0 / chemical-shift echo otherwise sits 2537 us before k=0;
+  a separate whole-train simulation now puts it within 0.2 us. A new
+  `ExOrigin` Parameter overrides the simulation (`0` = the original's
+  timing).
+- `docs/validation-notes/` notes for the six `-Centred` copies.
 - `sequences/diffusion/LWG_PFGSTE_H.py` / `_X.py` and
   `sequences/diffusion/LWG_DPFGSTE_H.py` / `_X.py` (draft): house-style ports
   of the vendor `PFGSTE`/`DPFGSTE` sequences Leo added to `sequences/vendor/`
@@ -119,6 +153,19 @@ All notable changes to this repo are recorded here. Format loosely follows
   file on save, which is what caused the flip above.
 
 ### Changed
+- **Probe dropdown in every LWG sequence.** The four relaxation sequences
+  (`LWG_CPMG_H`/`_X`, `LWG_Hahn-Echo_H`/`_X`) and the three selective ones
+  (`LWG_Selective-Echo_H`/`_X`, `LWG_Selective-PulseAcquire_H`) had no
+  `Probe` setting; they now carry the same `Probe`/`ProbeList`
+  (`HFX,Low Gamma`) dropdown pairing as the gradient sequences, so all 33
+  LWG sequences record the fitted probe in the .par/JCAMP. None of the seven
+  uses gradients, so nothing depends on it: `report_probe()` logs it after
+  the sequence time and warns if the value is not one of `ProbeList`'s
+  options. Mock harness: traced events and total time identical to the
+  pre-edit files in all seven. The imaging and diffusion files already had
+  the pairing (since 18/08/2026); the newest saved imaging .par
+  (17/08/2026) has `Probe` but no `ProbeList`, so the copies on the
+  instrument predate it and need replacing to get the dropdown.
 - **Low Gamma gradient calibration is now surfaced to the operator.**
   `MAXGRAD_TABLE`'s `LOWGAMMA` row has held real measured numbers since
   18-19/08/2026 (x/y/z = 18.678/16.038/58.112 G/cm), but the `Probe`
@@ -139,6 +186,49 @@ All notable changes to this repo are recorded here. Format loosely follows
   rejects with no useful error. Restoring them collapsed a ~14,800-line
   working-tree diff to the 16 lines that were a real change (the LOWGAMMA
   numbers above). All 80 sequence files are now pure CRLF.
+- **House `_X` sequences now use the X-channel frequency short codes.**
+  Nine `_X` files (`LWG_CPMG_X`, `LWG_Hahn-Echo_X`, `LWG_1D-Image-Echo_X`,
+  `LWG_1D-Image-Echo-Selective_X`, `LWG_1D-Image-UTE_X`,
+  `LWG_Slice-Selective-Echo_X`, `LWG_Slice-Selective-PulseAcquire_X`,
+  `LWG_Selective-Echo_X`, `LWG_PGSE-Image_X`) declared the 1H channel's
+  `SF`/`O1`/`TxPPM`. Every vendor `_X` sequence (and `LWG_PFGSTE_X`/
+  `LWG_DPFGSTE_X`) uses `SFX`/`O1X`/`TxPPMX`, which SpinFlow fills from the
+  observe nucleus's own setup. That is why the X offset frequency was never
+  picked up automatically by these files. Renamed (attributes too:
+  `FrequencyBaseX`/`FrequencyOffsetX`/`TxPPMX`); the frequency formula is
+  unchanged. Verified under the mock harness with nonzero SFX/O1X/TxPPMX:
+  Channel 2 receives `SFX + O1X*1e-6 + SFX*TxPPMX*1e-6` in all eleven `_X`
+  files, Channel 1 is never touched, and every traced pulse train is
+  identical to HEAD. A `.par` saved under the old codes won't carry `SF`/`O1`
+  across, so check `SFX`/`O1X` the first time each one loads. `P90`/`RFA0`
+  were left as they are (the vendor `_X` spelling is `P90X`/`RFAX`).
+- `LWG_PFGSTE_X.py`: header no longer claims a fully verbatim port of the
+  vendor `PFGSTE_X.py`. Traced event by event, the two match except for
+  two `GradSettle` trims, which follow the vendor `_H` file. The storage
+  period is 4 us shorter and the receiver opens 2 us later after g3.
+  Physically negligible, and kept as is. `LWG_PFGSTE_H.py` is
+  instruction-identical to the vendor `PFGSTE_H.py`, and both LWG
+  `time_calculation()`s are exact.
+- **`LWG_CPMG_H`/`_X` and `LWG_Hahn-Echo_H`/`_X` timing fix.** `pulse()`
+  set the phase in 1 us where the vendor `CPMG_H.py` uses 10 us, but kept
+  the vendor gap formulas, which subtract 12 us for that block. Every
+  refocusing pulse fired 9 us early: CPMG spacings TAU-9 and 2*TAU-9 (T2
+  fitted against NECH*2*TAU comes out ~0.9% long at TAU 500 us, ~3% at
+  150 us), and the Hahn echo 18 us before 2*TAU. Both also waited `Dead1`
+  before the receiver, which the vendor never does (100 us past the echo
+  top at Dead1 = 100). Now instruction-for-instruction with the vendor:
+  echo top at exactly NECH*2*TAU and the receiver at echo + group_delay,
+  matching the vendor `CPMG_H`/`_X` traces. `time_calculation()`
+  re-derived. `LWG_CPMG-Image-Echo_H.py` has the same 9 us bug and was
+  left as is; its `-Centred` copy is fixed.
+
+### Removed
+- `sequences/diffusion/LWG_PGSTE_H.py` and `LWG_PGSTE_X.py`, superseded by
+  `LWG_PFGSTE_H.py`/`_X.py` (vendor-PFGSTE ports, with the homospoil inside
+  DELTA that LWG_PGSTE lacked). Still in git history at `52fdac4`.
+  `LWG_PGSTE-WET_H.py` is kept (no PFGSTE-WET exists yet) and its header now
+  says where the referenced derivations live. The `pp_visualizer.py`/
+  `pp_tikz.py` usage examples now point at `LWG_PFGSTE_H.py`.
 
 ### Open questions
 - **Gradient calibration disagreement, unresolved.** The vendor PFGSTE/

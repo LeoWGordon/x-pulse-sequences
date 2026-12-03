@@ -11,7 +11,7 @@
 # Created:     05/08/2020
 # Revised:     06/08/2026
 # Copyright:   (c) Oxford Instruments Magnetic Resonance, 2013-
-# Version:     3.4
+# Version:     3.5
 #
 # Basis:       v3.0 is a NEAR-VERBATIM copy of LWG_diffprof_2_H.py, which is
 #              confirmed to compile and run on this X-Pulse (unlike the
@@ -30,10 +30,10 @@
 # X-CHANNEL CALIBRATION -- IMPORTANT: this is a mechanical H->X port (all
 # Channel1/Transmit1/Receiver1/TX0 -> Channel2/Transmit2/Receiver2/TX1, per
 # the vendor's own H/X sequence pairs, e.g. 1D-profile-z_H.py vs
-# 1D-profile-z_X.py). SF now defaults to 15.01 MHz as a placeholder --
+# 1D-profile-z_X.py). SFX now defaults to 15.01 MHz as a placeholder --
 # P90/P180/TXAmplitude/RA below are still the 1H-calibrated values from the
 # _H file and are almost certainly WRONG for whatever nucleus you actually
-# put on the X channel. Recalibrate SF, P90, P180, TXAmplitude (RFA0) and
+# put on the X channel. Recalibrate SFX, P90, P180, TXAmplitude (RFA0) and
 # ReceiverAttenuation (RA) for your target nucleus before running.
 #
 # Changes/Modifications: At end of file -- READ THIS before running on a
@@ -389,9 +389,9 @@ class Parameters:
 #   Basic = Parameter("Basic", "NS,RD,NP,Filter,D71,D74,G1", ParameterTypes.String, "List of basic parameters")
 
     # General acquisition
-    FrequencyBase = Parameter("SF", 15.01, ParameterTypes.Double, "X Base Freq [MHz]")
-    FrequencyOffset = Parameter("O1", 0.0, ParameterTypes.Double, "X Freq Offset [Hz]")
-    TxPPM = Parameter("TxPPM", 0.0, ParameterTypes.Double, "X TX Freq Offset [ppm]")
+    FrequencyBaseX = Parameter("SFX", 15.01, ParameterTypes.Double, "X Base Freq [MHz]")
+    FrequencyOffsetX = Parameter("O1X", 0.0, ParameterTypes.Double, "X Freq Offset [Hz]")
+    TxPPMX = Parameter("TxPPMX", 0.0, ParameterTypes.Double, "X TX Freq Offset [ppm]")
 
     ReceiverPoints = Parameter("NP", 1024, ParameterTypes.Int32, "Acquisition Points")
     ReceiverAttenuation = Parameter("RA", 34, ParameterTypes.Int32, "RX Attenuation [0&#8230;77dB]")
@@ -479,7 +479,7 @@ def run(comms):
                         [0  ,  0,FPZ]
                         ])
 
-    Frequency = P.FrequencyBase + (P.FrequencyOffset*1.0e-6) + (P.FrequencyBase*P.TxPPM*1.0e-6)
+    Frequency = P.FrequencyBaseX + (P.FrequencyOffsetX*1.0e-6) + (P.FrequencyBaseX*P.TxPPMX*1.0e-6)
     Channel2SetFrequency(10,Frequency)
     Channel2RestartSynth(10)
 
@@ -508,7 +508,7 @@ def run(comms):
             me_mod = 0
             jc_blp = 0
         jc_data = ["jc_sf={0}".format(Frequency),
-                "jc_sf_txppm={0}".format(Frequency+(P.FrequencyBase*P.TxPPM*1.0e-6)),
+                "jc_sf_txppm={0}".format(Frequency+(P.FrequencyBaseX*P.TxPPMX*1.0e-6)),
                 "ME_mod={0}".format(me_mod),
                 "jc_blp={0}".format(jc_blp),
                 "jc_ns=1"
@@ -776,5 +776,14 @@ def run(comms):
 #    changed, and HFX is unaffected (verified: the warning fires for Low
 #    Gamma and not for HFX, across all 22 gradient sequences under the mock
 #    harness).
+# 17. Claude - 03/12/26 - X-CHANNEL FREQUENCY SHORT CODES. SF/O1/TxPPM
+#    renamed to SFX/O1X/TxPPMX (attributes FrequencyBaseX/FrequencyOffsetX/
+#    TxPPMX), the spelling every vendor _X sequence uses (FID_X, CPMG_X,
+#    PGSE_X, PFGSTE_X, ...) and LWG_PFGSTE_X/LWG_DPFGSTE_X already use.
+#    SpinFlow fills these system parameters from the observe nucleus's own
+#    setup; SF/O1/TxPPM are the 1H channel's codes, so the X base frequency
+#    and calibrated X offset were never picked up automatically here. The
+#    frequency formula and all timing are unchanged. A .par saved under the
+#    old codes will not carry SF/O1 across -- check SFX/O1X on first load.
 #
 # -----------------------------------------------------------------------------

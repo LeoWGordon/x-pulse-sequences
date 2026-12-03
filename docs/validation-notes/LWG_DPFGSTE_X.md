@@ -104,14 +104,14 @@ bare plateau instead understates b by ~20% at the default
   one.** The observe-channel short codes are `SFX`/`O1X`/`TxPPMX`/`P90X`/
   `RFAX` (not `SF`/`O1`/`TxPPM`/`P90`/`RFA0`), `NBlock` is present because
   the vendor `_X` `CallBack1D` genuinely honours it, and `Filter`/`NS`/`P90X`
-  keep the vendor `_X` defaults. This deliberately diverges from
-  `LWG_PGSTE_X.py` and `LWG_1D-Image-Echo_X.py`, which normalise those codes
-  to the `_H` spellings. **Open question:** whether SpinFlow actually cares.
-  It does decide channel/nucleus validity from the parameter set (see the
-  `Sequence invalid for selection: ... Observed: 1H` errors in
-  `docs/error-logs/SpinFlow_error_logs`), so the vendor spelling was taken as
-  the safer default -- but if the existing house `_X` sequences load and run
-  fine on the X channel with `SF`, this can be normalised.
+  keep the vendor `_X` defaults. Since 03/12/2026 every house `_X` file
+  uses `SFX`/`O1X`/`TxPPMX` too. They had used the 1H codes, and that's why
+  they never picked up the X offset frequency automatically. `P90X`/`RFAX`
+  are still specific to the PFGSTE/DPFGSTE ports; the other `_X` files keep
+  `P90`/`RFA0`. SpinFlow also decides channel/nucleus validity from the
+  parameter set (see the `Sequence invalid for selection: ... Observed: 1H`
+  errors in `docs/error-logs/SpinFlow_error_logs`), which is one more reason
+  to match the vendor spelling.
 - **X-channel RF parameters are not calibrated.** `SFX` keeps the vendor
   default (15.01 MHz) and `Nucleus` defaults to `13C`, which are consistent
   with each other on this magnet (10.7084 MHz/T x ~1.40 T). `P90X`, `RFAX`

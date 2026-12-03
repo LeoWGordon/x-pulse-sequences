@@ -12,7 +12,7 @@
 # Created:     04/08/2026
 # Revised:     07/08/2026
 # Copyright:   (c) Oxford Instruments Magnetic Resonance, 2013-
-# Version:     4.5
+# Version:     4.6
 #
 # IMPORTANT (v4.0): if your v3.0 profile was just 'burning a hole' at the
 # target frequency instead of forming a clean selective image, the most
@@ -58,13 +58,13 @@
 #
 #
 # X-CHANNEL CALIBRATION -- IMPORTANT: this is a mechanical H->X port (all
-# Channel1/Transmit1/Receiver1/TX0 -> Channel2/Transmit2/Receiver2/TX1). SF
+# Channel1/Transmit1/Receiver1/TX0 -> Channel2/Transmit2/Receiver2/TX1). SFX
 # now defaults to 15.01 MHz as a placeholder -- P90sh/P180sh/TXAmplitude90/
 # TXAmplitude180/RA below are still the 1H-calibrated values from the _H
 # file and are almost certainly WRONG for whatever nucleus you actually put
 # on the X channel (different gyromagnetic ratio -> different achievable
 # selectivity bandwidth for a given pulse duration, different RF power
-# needed for a given flip angle). Recalibrate SF, P90sh, P180sh,
+# needed for a given flip angle). Recalibrate SFX, P90sh, P180sh,
 # TXAmplitude90/180 and RA for your target nucleus before running -- the
 # on-the-fly GAUSSIAN/SINC shapes themselves are nucleus-agnostic (pure
 # amplitude/phase envelopes), so no shape-file lookup is needed, but the
@@ -619,7 +619,7 @@ def shaped_pulse(duration, phase, shape, amplitude, txenabletime,
     (base_frequency + pulse_offset*1e-6, i.e. pulse_offset [Hz] converted
     to MHz before adding to base_frequency [MHz]) for the duration of THIS shaped pulse
     ONLY, then restored to base_frequency immediately afterward. This keeps
-    acquisition referenced to a stable base_frequency (SF+O1) while the
+    acquisition referenced to a stable base_frequency (SFX+O1X) while the
     selective pulse itself targets an independently-tunable PulseOffset --
     exactly what you want for calibration: sweep PulseOffset to find/tune
     the pulse's frequency response without the acquired spectrum's
@@ -880,14 +880,14 @@ class Parameters:
     Sequence = Parameter("Sequence", "LWG_1D-Image-Echo-Selective_X", ParameterTypes.String, "Sequence Name")
 
     # General acquisition
-    FrequencyBase = Parameter("SF", 15.01, ParameterTypes.Double, "X Base Freq [MHz]")
-    FrequencyOffset = Parameter("O1", 0.0, ParameterTypes.Double, "X Freq Offset [Hz] -- sequence-wide ref.; use PulseOffset to target the selective pulses")
-    TxPPM = Parameter("TxPPM", 0.0, ParameterTypes.Double, "X TX Freq Offset [ppm]")
+    FrequencyBaseX = Parameter("SFX", 15.01, ParameterTypes.Double, "X Base Freq [MHz]")
+    FrequencyOffsetX = Parameter("O1X", 0.0, ParameterTypes.Double, "X Freq Offset [Hz] -- sequence-wide ref.; use PulseOffset to target the selective pulses")
+    TxPPMX = Parameter("TxPPMX", 0.0, ParameterTypes.Double, "X TX Freq Offset [ppm]")
     # THE clear, dedicated place to set the selective pulses' target
     # frequency: applied ONLY during the shaped pulses (see shaped_pulse()),
     # NOT to acquisition, so the acquired spectrum's frequency axis stays
-    # fixed at SF+O1 while you tune/calibrate this independently.
-    PulseOffset = Parameter("PulseOffset", 0.0, ParameterTypes.Double, "Selective-Pulse Freq Offset [Hz] from SF+O1 -- SWEEP to target the shaped 90/180 pulses")
+    # fixed at SFX+O1X while you tune/calibrate this independently.
+    PulseOffset = Parameter("PulseOffset", 0.0, ParameterTypes.Double, "Selective-Pulse Freq Offset [Hz] from SFX+O1X -- SWEEP to target the shaped 90/180 pulses")
 
     ReceiverPoints = Parameter("NP", 1024, ParameterTypes.Int32, "Acquisition Points")
     ReceiverAttenuation = Parameter("RA", 34, ParameterTypes.Int32, "RX Attenuation [0&#8230;77dB]")
@@ -999,7 +999,7 @@ def run(comms):
                         [0  ,  0,FPZ]
                         ])
 
-    Frequency = P.FrequencyBase + (P.FrequencyOffset*1.0e-6) + (P.FrequencyBase*P.TxPPM*1.0e-6)
+    Frequency = P.FrequencyBaseX + (P.FrequencyOffsetX*1.0e-6) + (P.FrequencyBaseX*P.TxPPMX*1.0e-6)
     Channel2SetFrequency(10,Frequency)
     Channel2RestartSynth(10)
 
@@ -1040,7 +1040,7 @@ def run(comms):
             me_mod = 0
             jc_blp = 0
         jc_data = ["jc_sf={0}".format(Frequency),
-                "jc_sf_txppm={0}".format(Frequency+(P.FrequencyBase*P.TxPPM*1.0e-6)),
+                "jc_sf_txppm={0}".format(Frequency+(P.FrequencyBaseX*P.TxPPMX*1.0e-6)),
                 "ME_mod={0}".format(me_mod),
                 "jc_blp={0}".format(jc_blp),
                 "jc_ns=1"
@@ -1097,7 +1097,7 @@ def run(comms):
               "of HP full scale (your measured value; RFAsh0/RFAsh1 are "
               "relative to LP's OWN max, i.e. LPMaxFraction*HP). Pulse "
               "offset for the selective pulses: PulseOffset={1} Hz "
-              "(applied on top of SF+O1={2:.6f} MHz)."
+              "(applied on top of SFX+O1X={2:.6f} MHz)."
               .format(P.LPMaxFraction, P.PulseOffset, Frequency))
 
     # ---- Probe/gradient-calibration report (once, outside the scan loop) -
@@ -1144,7 +1144,7 @@ def run(comms):
                     # so this selects a resonance (chemical shift), not a
                     # spatial slice. PulseOffset targets this pulse (and the
                     # refocusing pulse below) at the desired resonance,
-                    # independent of the sequence-wide O1.
+                    # independent of the sequence-wide O1X.
                     shaped_pulse(P.P90sh, ph["PH1"], P.ExcitationShape, P.TXAmplitude90, P.TXEnableTime, Frequency, P.PulseOffset, ExBurpA, ExBurpB)
                     # TAU
                     safe_delay(P.Tau - ExcitationPulseWidth/2 - RefocusPulseWidth/2.0,
@@ -1357,5 +1357,14 @@ def run(comms):
 #    changed, and HFX is unaffected (verified: the warning fires for Low
 #    Gamma and not for HFX, across all 22 gradient sequences under the mock
 #    harness).
+# 18. Claude - 03/12/26 - X-CHANNEL FREQUENCY SHORT CODES. SF/O1/TxPPM
+#    renamed to SFX/O1X/TxPPMX (attributes FrequencyBaseX/FrequencyOffsetX/
+#    TxPPMX), the spelling every vendor _X sequence uses (FID_X, CPMG_X,
+#    PGSE_X, PFGSTE_X, ...) and LWG_PFGSTE_X/LWG_DPFGSTE_X already use.
+#    SpinFlow fills these system parameters from the observe nucleus's own
+#    setup; SF/O1/TxPPM are the 1H channel's codes, so the X base frequency
+#    and calibrated X offset were never picked up automatically here. The
+#    frequency formula and all timing are unchanged. A .par saved under the
+#    old codes will not carry SF/O1 across -- check SFX/O1X on first load.
 #
 # -----------------------------------------------------------------------------

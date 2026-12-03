@@ -20,6 +20,11 @@
 # status:      draft
 #
 # Design notes:
+#  - LWG_PGSTE_H.py / LWG_PGSTE_X.py WERE REMOVED on 03/12/2026 (superseded
+#    by LWG_PFGSTE_H.py / _X.py, the vendor-PFGSTE ports). Every "see
+#    LWG_PGSTE_H.py" below still refers to that file as it stood at commit
+#    52fdac4 -- read it with: git show 52fdac4:sequences/diffusion/LWG_PGSTE_H.py
+#    This WET variant is kept because there is no PFGSTE-WET equivalent yet.
 #  - THIS FILE vs LWG_PGSTE_H.py: identical PGSTE diffusion timing/gradient/
 #    phase-cycle skeleton (see that file's own design notes for the full
 #    Tanner-PGSTE derivation, gradient-polarity reasoning, delta/DELTA
@@ -933,5 +938,9 @@ def run(comms):
 #    changed, and HFX is unaffected (verified: the warning fires for Low
 #    Gamma and not for HFX, across all 22 gradient sequences under the mock
 #    harness).
+# 7. Claude - 03/12/26 - Header note only: LWG_PGSTE_H.py/_X.py were
+#    deleted (superseded by LWG_PFGSTE_H.py/_X.py), so the design notes'
+#    "see LWG_PGSTE_H.py" references now point at git history (commit
+#    52fdac4). No code, timing or Parameter changes.
 #
 # -----------------------------------------------------------------------------

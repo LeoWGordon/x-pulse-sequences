@@ -25,7 +25,18 @@
 #
 # Design notes:
 #  - STRUCTURALLY A VERBATIM PORT of the vendor's PFGSTE_X.py, which
-#    you found works better on this instrument than LWG_PGSTE_X.py.
+#    you found works better on this instrument than LWG_PGSTE_X.py
+#    (since removed -- see git history, commit 52fdac4).
+#    ONE EXCEPTION, found 03/12/2026 by tracing both files: the two
+#    GradSettle trims follow the vendor's PFGSTE_H.py, not its PFGSTE_X.py.
+#    Vendor _X uses GradSettle-1 after the homospoil and GradSettle-5 after
+#    g3; this file (and both _H files) use -5 and -3. Net effect vs. the
+#    vendor _X file: the P2->P3 storage period is 4 us shorter and the
+#    receiver opens 2 us later after g3. Both are physically negligible
+#    (4 us of a 20 ms DELTA; well under one dwell), b-value and
+#    time_calculation() are computed from THIS file's own timing (the
+#    latter is exact here, while the vendor _X file's own estimate is 2 us
+#    off its own pulse train), so this is left as is.
 #    The differences that matter, vendor-PFGSTE vs. LWG_PGSTE: (a) a
 #    homospoil gradient (G2) fires INSIDE the storage period, killing
 #    transverse coherence that leaks through P2 -- LWG_PGSTE_X.py
@@ -47,8 +58,9 @@
 #    its _H sibling by more than a channel swap.
 #      * The observe-channel SHORT CODES are the vendor's _X spellings --
 #        SFX, O1X, TxPPMX, P90X, RFAX -- not SF/O1/TxPPM/P90/RFA0. This
-#        deliberately does NOT follow LWG_PGSTE_X.py/LWG_1D-Image-Echo_X.py,
-#        which normalise them to the _H spellings: SpinFlow decides which
+#        was the first house _X file to use them; since 03/12/2026 every
+#        house _X file uses SFX/O1X/TxPPMX (P90X/RFAX are still specific to
+#        the PFGSTE/DPFGSTE ports). SpinFlow decides which
 #        channel and nucleus a sequence is valid for from its parameter set
 #        (see the "Sequence invalid for selection: ... Observed: 1H" errors
 #        in docs/error-logs/SpinFlow_error_logs), and the vendor spelling is
@@ -1242,5 +1254,10 @@ def run(comms):
 #    changed, and HFX is unaffected (verified: the warning fires for Low
 #    Gamma and not for HFX, across all 22 gradient sequences under the mock
 #    harness).
+# 8. Claude - 03/12/26 - Documentation only. Traced this file against the
+#    vendor PFGSTE_X.py event by event: identical apart from the two
+#    GradSettle trims, which follow the vendor _H file (see the new design
+#    note). Kept as is; the "verbatim" claim in the header is corrected.
+#    No code, timing or Parameter changes.
 #
 # -----------------------------------------------------------------------------

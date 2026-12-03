@@ -14,10 +14,10 @@
 # Created:     06/08/2026
 # Revised:     07/08/2026
 # Copyright:   (c) Oxford Instruments Magnetic Resonance, 2013-
-# Version:     1.3
+# Version:     1.4
 #
 # X-CHANNEL CALIBRATION -- IMPORTANT: this is a mechanical H->X port (all
-# Channel1/Transmit1/Receiver1/TX0 -> Channel2/Transmit2/Receiver2/TX1). SF
+# Channel1/Transmit1/Receiver1/TX0 -> Channel2/Transmit2/Receiver2/TX1). SFX
 # now defaults to 15.01 MHz as a placeholder -- P90sh/RFAsh0/RFAsh1/
 # GradCal_HzPerCm below are still the 1H-tuned values/assumptions from the
 # _H file and are almost certainly WRONG for whatever nucleus you actually
@@ -889,13 +889,13 @@ class Parameters:
     Sequence = Parameter("Sequence", "LWG_Slice-Selective-Echo_X", ParameterTypes.String, "Sequence Name")
 
     # General acquisition
-    FrequencyBase = Parameter("SF", 15.01, ParameterTypes.Double, "X Base Freq [MHz] -- PLACEHOLDER, set to your target nucleus")
-    FrequencyOffset = Parameter("O1", 0.0, ParameterTypes.Double, "X Freq Offset [Hz] -- sequence-wide ref.; use SlicePPM to position the slice")
-    TxPPM = Parameter("TxPPM", 0.0, ParameterTypes.Double, "X TX Freq Offset [ppm]")
+    FrequencyBaseX = Parameter("SFX", 15.01, ParameterTypes.Double, "X Base Freq [MHz] -- PLACEHOLDER, set to your target nucleus")
+    FrequencyOffsetX = Parameter("O1X", 0.0, ParameterTypes.Double, "X Freq Offset [Hz] -- sequence-wide ref.; use SlicePPM to position the slice")
+    TxPPMX = Parameter("TxPPMX", 0.0, ParameterTypes.Double, "X TX Freq Offset [ppm]")
 
     # *** THE clear, obvious place to set the slice/pulse centre frequency ***
-    SlicePPM = Parameter("SlicePPM", 0.0, ParameterTypes.Double, "*** Slice/Pulse Centre Freq [ppm] rel. SF+O1 -- SET to position the excited slice (both shaped pulses) ***")
-    PulseOffsetTrim = Parameter("PulseOffsetTrim", 0.0, ParameterTypes.Double, "Fine-trim [Hz] on top of SlicePPM x SF -- sub-ppm adjustment only, normally 0")
+    SlicePPM = Parameter("SlicePPM", 0.0, ParameterTypes.Double, "*** Slice/Pulse Centre Freq [ppm] rel. SFX+O1X -- SET to position the excited slice (both shaped pulses) ***")
+    PulseOffsetTrim = Parameter("PulseOffsetTrim", 0.0, ParameterTypes.Double, "Fine-trim [Hz] on top of SlicePPM x SFX -- sub-ppm adjustment only, normally 0")
 
     ReceiverPoints = Parameter("NP", 1024, ParameterTypes.Int32, "Acquisition Points")
     ReceiverAttenuation = Parameter("RA", 34, ParameterTypes.Int32, "RX Attenuation [0&#8230;77dB]")
@@ -1005,13 +1005,13 @@ def run(comms):
                         [0  ,  0,FPZ]
                         ])
 
-    Frequency = P.FrequencyBase + (P.FrequencyOffset*1.0e-6) + (P.FrequencyBase*P.TxPPM*1.0e-6)
+    Frequency = P.FrequencyBaseX + (P.FrequencyOffsetX*1.0e-6) + (P.FrequencyBaseX*P.TxPPMX*1.0e-6)
     Channel2SetFrequency(10,Frequency)
     Channel2RestartSynth(10)
 
-    # SlicePPM (ppm relative to SF+O1) -> Hz, plus fine-trim -- THE pulse
+    # SlicePPM (ppm relative to SFX+O1X) -> Hz, plus fine-trim -- THE pulse
     # centre frequency, applied to BOTH shaped pulses.
-    PulseOffsetHz = (P.SlicePPM * P.FrequencyBase) + P.PulseOffsetTrim
+    PulseOffsetHz = (P.SlicePPM * P.FrequencyBaseX) + P.PulseOffsetTrim
 
     ReceiverFilter = Filter(P.Filter)
     points = P.ReceiverPoints
@@ -1073,7 +1073,7 @@ def run(comms):
             me_mod = 0
             jc_blp = 0
         jc_data = ["jc_sf={0}".format(Frequency),
-                "jc_sf_txppm={0}".format(Frequency+(P.FrequencyBase*P.TxPPM*1.0e-6)),
+                "jc_sf_txppm={0}".format(Frequency+(P.FrequencyBaseX*P.TxPPMX*1.0e-6)),
                 "ME_mod={0}".format(me_mod),
                 "jc_blp={0}".format(jc_blp),
                 "jc_ns=1",
@@ -1109,9 +1109,9 @@ def run(comms):
 
     comms.log("LP port engaged for the shaped pulses -- LPMaxFraction="
               "{0:.2%} of HP full scale. Slice/pulse offset: SlicePPM={1} "
-              "ppm x SF={2}MHz + PulseOffsetTrim={3}Hz = {4:.2f} Hz "
-              "(applied on top of SF+O1={5:.6f} MHz)."
-              .format(P.LPMaxFraction, P.SlicePPM, P.FrequencyBase,
+              "ppm x SFX={2}MHz + PulseOffsetTrim={3}Hz = {4:.2f} Hz "
+              "(applied on top of SFX+O1X={5:.6f} MHz)."
+              .format(P.LPMaxFraction, P.SlicePPM, P.FrequencyBaseX,
                       P.PulseOffsetTrim, PulseOffsetHz, Frequency))
 
     # ---- Exact timing accounting (all in us) -------------------------------
@@ -1327,5 +1327,14 @@ def run(comms):
 #    changed, and HFX is unaffected (verified: the warning fires for Low
 #    Gamma and not for HFX, across all 22 gradient sequences under the mock
 #    harness).
+# 6. Claude - 03/12/26 - X-CHANNEL FREQUENCY SHORT CODES. SF/O1/TxPPM
+#    renamed to SFX/O1X/TxPPMX (attributes FrequencyBaseX/FrequencyOffsetX/
+#    TxPPMX), the spelling every vendor _X sequence uses (FID_X, CPMG_X,
+#    PGSE_X, PFGSTE_X, ...) and LWG_PFGSTE_X/LWG_DPFGSTE_X already use.
+#    SpinFlow fills these system parameters from the observe nucleus's own
+#    setup; SF/O1/TxPPM are the 1H channel's codes, so the X base frequency
+#    and calibrated X offset were never picked up automatically here. The
+#    frequency formula and all timing are unchanged. A .par saved under the
+#    old codes will not carry SF/O1 across -- check SFX/O1X on first load.
 #
 # -----------------------------------------------------------------------------

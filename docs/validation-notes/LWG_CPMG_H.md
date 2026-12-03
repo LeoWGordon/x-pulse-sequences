@@ -43,6 +43,33 @@
 - Python syntax checked (module loads/runs cleanly via `runpy`), no raw
   un-escaped `&` in Parameter strings, file saved with CRLF line endings.
 
+## Timing fix (03/12/2026)
+- `pulse()` now sets the phase in 10 us, as the vendor `CPMG_H.py` does.
+  Before this, it used 1 us while keeping the vendor gap formulas, which
+  subtract 12 us for a 10 + 1 + 1 us block. Every refocusing pulse
+  therefore fired 9 us early: spacings TAU-9 and 2*TAU-9, the echo top up
+  to ~9 us per echo before NECH*2*TAU (72 us at NECH 8). Against
+  NECH*2*TAU that fits T2 ~0.9% long at TAU 500 us and ~3% at 150 us.
+- The `Delay(P.Dead1)` before the receiver is gone; the vendor file has
+  none. With Dead1 = 100 the receiver had opened 100 us past the echo top.
+- Traced after the fix: refocusing centres exactly TAU and 2*TAU apart,
+  echo top exactly at NECH*2*TAU (NECH 1, 2, 3, 4, 8; TAU 150, 500,
+  2000 us), and the receiver opening at echo top + group_delay, the same
+  as the vendor `CPMG_H.py` trace (e.g. 4005 us at NECH 4, TAU 500).
+- `time_calculation()` re-derived (+9 us per pulse, no Dead1); it now
+  differs from the trace by the same constant set-up block at every
+  setting. The cross-checks listed above, including the 32085564.64 us
+  figure, were made on the pre-fix formula.
+
+## Probe dropdown (03/12/2026)
+- Added `Probe`/`ProbeList` (`HFX,Low Gamma`), the same dropdown pairing
+  as the gradient sequences, so the .par records which probe was fitted.
+  Nothing uses it (no gradients); `report_probe()` logs it after the
+  sequence time and warns if the value is not one of `ProbeList`'s options.
+- Mock harness: traced events and total time identical to the pre-edit
+  file; the log line appears for HFX and Low Gamma, and the warning for
+  `Probe = LOWGAMMA`.
+
 ## Results / evidence
 - None yet -- draft, unrun on real hardware.
 
